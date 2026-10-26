@@ -1,0 +1,96 @@
+{
+ "top": [],
+ "sections": [
+  {
+   "id": "VYkhOPT60",
+   "frame": "Button",
+   "title": "Button",
+   "intro": "Primary for the main action, Secondary for the rest. A label, a leading icon, a trailing icon, or an icon only. Hover shakes the button and sweeps the particles in; focus grows it with a clear water ring; press squeezes it.",
+   "props": "Properties — Variant (Primary, Secondary, Primary Dark, Secondary Dark) · Label · Show Label · Icon · Show Icon · Trailing Icon · Show Trailing Icon · Link"
+  },
+  {
+   "id": "Dr3YhRX5x",
+   "frame": "Text Link",
+   "title": "Text Link",
+   "intro": "A link inside prose or a list. Hover thickens the underline into a creamy sun highlight; focus keeps that highlight in clear water.",
+   "props": "Properties — Variant (Small, Regular, Large and their Dark versions) · Label · Link · External"
+  },
+  {
+   "id": "GeShiWG7B",
+   "frame": "Rich External Link",
+   "title": "Rich External Link",
+   "intro": "A card for an outbound link: an icon in a coloured disc, a title and two lines of description. Hover and focus fill it with the gradient edge; focus adds the clear water ring.",
+   "props": "Properties — Variant (Default, Dark) · Title · Description · Icon · Color · Link"
+  },
+  {
+   "id": "es5w3CJNZ",
+   "frame": "Label",
+   "title": "Label",
+   "intro": "An inline term. It does not react: it only underlines or highlights.",
+   "props": "Properties — Variant (Small, Regular, Large and Dark versions) · Text · Underlined · Highlighted"
+  },
+  {
+   "id": "BS7vlBY3e",
+   "frame": "Dropdown",
+   "title": "Dropdown",
+   "intro": "The secondary Button with a trailing chevron shows the chosen option and opens the Dropdown List, the active option lined up on the button. Any number of options. Keyboard: Space or Enter opens, arrows move, Enter chooses, Escape closes.",
+   "props": "Properties — Variant (Default, Dark) · Label · Options (list of labels) · Value (the option chosen first)"
+  },
+  {
+   "id": "rVIHmjM9i",
+   "frame": "Switch",
+   "title": "Switch",
+   "intro": "Turns a setting on or off. The knob squashes as it slides and the track fills with particles. Hover shakes it, focus grows the slide with a clear water ring, Space or Enter toggles it.",
+   "props": "Properties — Variant (Off, On, Off Dark, On Dark) · Label · Turn On · Turn Off (events)"
+  },
+  {
+   "id": "PL8oIZbe1",
+   "frame": "Containers",
+   "title": "Containers",
+   "intro": "Small blocks for facts and links. The Link Container has a Stacked variant, centred in a column, used on tablets and phones; the Asset Container opens a shot or a video.",
+   "props": "Properties — Content Container: Title · Description · Icon — Link Container: Description · CTA · Icon Name · Link — Asset Container: Name · Thumbnail · Source"
+  },
+  {
+   "id": "KXQjLbh8J",
+   "frame": "Figure",
+   "title": "Figure",
+   "intro": "An image or a video with its caption. While it loads, the frame breathes through creamy sun, soft wind and candy floss; then the image rises into place. Click it to see it big.",
+   "props": "Properties — Variant (Natural, Square, Wide…) · Image · Caption · Show Caption · Caption Color · Video"
+  },
+  {
+   "id": "TZz_uO8fV",
+   "frame": "Scrolling Text",
+   "title": "Scrolling Text",
+   "intro": "An endless ticker in the title styles, sliding left or right without a gap between repeats.",
+   "props": "Properties — Variant (Title, Title Right, Subtitle, Subtitle Right and Dark versions) · Label · Pause On Hover (the title above stops while hovered)"
+  },
+  {
+   "id": "ww9tm__0d",
+   "frame": "Project Slider",
+   "title": "Project Slider",
+   "intro": "One project at a time, with a choreography on every change: the background, the illustration, the title and the facts leave and arrive in turn. Previous and Next loop from the last project to the first and back; Go deeper opens the project. Arrows, dots and swipe work too. Feed it Project Slides placed by hand, as here, or a Collection List of Project Slides connected to the CMS.",
+   "props": "Properties — Slides (Project Slides, or a connected Collection List) · Responsive · Phone up to (448 px) · Compact under (1280 px, when taller than wide) · Choreography toggles · Dots · Keyboard · Swipe · Remember the last project · On Change (event). Project Slide: Variant (Light, Dark, Light Compact, Dark Compact, Light Phone, Dark Phone) · Title · Summary · Date · Type · Illustration · Background · Link. Resize the window: the slides switch to a column on portrait tablets and drop the illustration on phones."
+  },
+  {
+   "id": "z8uw7Kxtw",
+   "frame": "Glitchscape",
+   "title": "Glitchscape and Scene Panel",
+   "intro": "A generative landscape behind the page, and the panel that drives it — built from the design system’s own Dropdowns and Switches. A Scene Link inside the panel listens to them and tells every Glitchscape of the page what to draw.",
+   "props": "Scene Panel: Variant (Default, Dark) — its Dropdowns and Switches keep all their properties. Scene Link: starting scene (Disposition, Direction, Rain, Light, Ambient, toggles) and the labels it listens to. Dreamlike Landscape: Follow cues, Disposition, Flow, Ambience, Lighting, Live, Wireframe, Endless, Fine tuning, Preview in editor…"
+  },
+  {
+   "id": "Pto3Q5Rpz",
+   "frame": "Particles",
+   "title": "Particles",
+   "intro": "The sweep behind buttons and switches, as a component of its own. Hover the box: lines grow in from the pointer, then leave when it goes.",
+   "props": "Properties — Trigger (Parent hover, In view, Always, Expanded prop) · Expanded · Movement · Shape · Weight · Grain · Speed · Colors"
+  },
+  {
+   "id": "D7PZzYWI4",
+   "frame": "Each one, on its own",
+   "title": "Each one, on its own",
+   "intro": "The signature pieces also come as files of their own — each with a first view to play with, a playground and a guide. They import their components from this design system, so they stay in step with it.",
+   "props": ""
+  }
+ ]
+}
