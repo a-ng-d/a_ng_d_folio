@@ -27,10 +27,20 @@ Landscape (Oct 2026).
 4. **No `@ts-nocheck`**; strict typecheck at 0. Give explicit types to the main structures
    (scene, controller, props) and declare custom `window.__x` globals with
    `declare global { interface Window { … } }`.
-5. **Light editor preview**: a `previewInEditor` style control defaults to `false`; static/canvas
+5. **Light editor preview**: a `previewInEditor` style control (default now `true`, see rule 8); static/canvas
    contexts show a still, cheap preview (`useIsStaticRenderer`).
 6. **Pause offscreen**: animation loops stop when the component leaves the viewport
    (IntersectionObserver) or the tab is hidden, and resume after.
+
+7. **Network requests must say why they failed** (Dreamlike Landscape review, 2026-10-29): a
+   `fetch` helper that returns `null` for aborted requests, non-OK responses and parse failures
+   makes a real fault look like an intended fallback. Return a typed outcome instead —
+   `aborted` / `timeout` / `network` / `http` (+ status) / `parse` / `shape` for faults, and a
+   separate `fallback` status for expected "no data" cases — report it (console + a namespaced
+   window event) and cancel in-flight requests on unmount (AbortController).
+8. **Show the live scene on the canvas by default**: `previewInEditor` defaults to `true` so a
+   newly dropped component isn't a blank placeholder users have to hunt down (user decision,
+   2026-10-29; the light still preview stays one toggle away).
 
 ## Practical
 

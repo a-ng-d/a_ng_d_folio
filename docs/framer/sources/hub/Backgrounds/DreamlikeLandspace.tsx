@@ -2036,9 +2036,10 @@ var Cloud = class {
                 sk.translate(x, y, 0)
                 sk.rectMode(sk.CORNER)
                 sk.ellipseMode(sk.CORNER)
-                sk.ellipse(0, height, height, height, quality)
+                // round caps centred on the two ends of the bar (bar spans -h/2 … width - h/2)
+                sk.ellipse(-height, 0, height, height, quality)
                 sk.rect(-(height / 2), 0, width, height)
-                sk.ellipse(width, height, height, height, quality)
+                sk.ellipse(width - height, 0, height, height, quality)
                 sk.pop()
             },
         )
@@ -3799,16 +3800,106 @@ var measure = (value: null | undefined) => {
 }
 var luminosityIndex = (luminosity: number | null) =>
     luminosity === null ? null : clamp(luminosity / FULL_SUN, 0, 1)
-var ask = async (url: RequestInfo | URL) => {
-    const controller = new AbortController(),
-        timer = setTimeout(() => controller.abort(), TIMEOUT)
+/** Why a live-weather request did not give a usable answer. */
+type WeatherFailure = "aborted" | "timeout" | "network" | "http" | "parse" | "shape"
+/** Expected situations where the live weather simply isn't available: not a fault. */
+type WeatherFallback = "no-place" | "no-location"
+type Fetched =
+    | { ok: true; data: unknown }
+    | {
+          ok: false
+          reason: WeatherFailure
+          url: string
+          httpStatus?: number
+          message?: string
+      }
+type WeatherOutcome =
+    | { status: "ok"; weather: Weather }
+    | { status: "fallback"; reason: WeatherFallback }
+    | {
+          status: "failed"
+          reason: WeatherFailure
+          url?: string
+          httpStatus?: number
+          message?: string
+      }
+var WEATHER_EVENT = "glitchscape:weather"
+var failed = (fetched: Extract<Fetched, { ok: false }>): WeatherOutcome => {
+    const { ok: _ok, ...cause } = fetched
+    return { status: "failed", ...cause }
+}
+/** The address without its query string: enough to tell which call failed, nothing personal. */
+var bareUrl = (url: string) => {
     try {
-        const response = await fetch(url, { signal: controller.signal })
-        return response.ok ? await response.json() : null
+        const parsed = new URL(url)
+        return parsed.origin + parsed.pathname
     } catch (error) {
+        return "invalid-url"
+    }
+}
+/**
+ * One GET returning JSON. Never throws and never hides the cause: a request that was cancelled
+ * (`aborted`: the component went away), one that ran out of time (`timeout`), a connection that
+ * failed (`network`), an error status (`http`) and a body that isn't JSON (`parse`) are told apart.
+ */
+var ask = async (url: string, outer?: AbortSignal): Promise<Fetched> => {
+    const controller = new AbortController(),
+        where = bareUrl(url)
+    let timedOut = false
+    const timer = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+    }, TIMEOUT)
+    const forward = () => controller.abort()
+    if (outer) {
+        if (outer.aborted) {
+            clearTimeout(timer)
+            return { ok: false, reason: "aborted", url: where }
+        }
+        outer.addEventListener("abort", forward, { once: true })
+    }
+    const interrupted = (error: unknown): Fetched | null => {
+        if (timedOut) return { ok: false, reason: "timeout", url: where }
+        if (controller.signal.aborted)
+            return { ok: false, reason: "aborted", url: where }
         return null
+    }
+    try {
+        let response: Response
+        try {
+            response = await fetch(url, { signal: controller.signal })
+        } catch (error) {
+            return (
+                interrupted(error) ?? {
+                    ok: false,
+                    reason: "network",
+                    url: where,
+                    message: error instanceof Error ? error.message : String(error),
+                }
+            )
+        }
+        if (!response.ok)
+            return {
+                ok: false,
+                reason: "http",
+                url: where,
+                httpStatus: response.status,
+            }
+        try {
+            return { ok: true, data: await response.json() }
+        } catch (error) {
+            return (
+                interrupted(error) ?? {
+                    ok: false,
+                    reason: "parse",
+                    url: where,
+                    message: error instanceof Error ? error.message : String(error),
+                }
+            )
+        }
     } finally {
         clearTimeout(timer)
+        outer?.removeEventListener("abort", forward)
     }
 }
 var placeFromTimeZone = () => {
@@ -3832,32 +3923,80 @@ var rainFromCode = (code: number, millimetres: number) => {
     if (code >= 51) return 0.3
     return 0
 }
-var fetchLocalWeather = async (): Promise<Weather | null> => {
+var isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null
+var fetchLocalWeather = async (signal?: AbortSignal): Promise<WeatherOutcome> => {
     const place = placeFromTimeZone()
-    if (place === null) return null
+    if (place === null) return { status: "fallback", reason: "no-place" }
     const found = await ask(
         `${GEOCODING}?name=${encodeURIComponent(place)}&count=1&format=json`,
+        signal,
     )
-    const spot = found && found.results && found.results[0]
-    if (!spot) return null
+    if (!found.ok) return failed(found)
+    if (!isRecord(found.data))
+        return {
+            status: "failed",
+            reason: "shape",
+            url: bareUrl(GEOCODING),
+            message: "the geocoding answer is not an object",
+        }
+    // an unknown place comes back as an object without `results`: the normal "no live weather"
+    const results = found.data.results
+    if (results === undefined || (Array.isArray(results) && results.length === 0))
+        return { status: "fallback", reason: "no-location" }
+    const spot = Array.isArray(results) ? results[0] : null
+    if (!isRecord(spot) || !Number.isFinite(Number(spot.latitude)) || !Number.isFinite(Number(spot.longitude)))
+        return {
+            status: "failed",
+            reason: "shape",
+            url: bareUrl(GEOCODING),
+            message: "the geocoding result has no usable coordinates",
+        }
     const reading = await ask(
-        `${FORECAST}?latitude=${spot.latitude}&longitude=${spot.longitude}&current=precipitation,weather_code,cloud_cover,is_day,temperature_2m,relative_humidity_2m,shortwave_radiation`,
+        `${FORECAST}?latitude=${Number(spot.latitude)}&longitude=${Number(spot.longitude)}&current=precipitation,weather_code,cloud_cover,is_day,temperature_2m,relative_humidity_2m,shortwave_radiation`,
+        signal,
     )
-    const current = reading && reading.current
-    if (!current) return null
+    if (!reading.ok) return failed(reading)
+    const current = isRecord(reading.data) ? reading.data.current : null
+    if (!isRecord(current))
+        return {
+            status: "failed",
+            reason: "shape",
+            url: bareUrl(FORECAST),
+            message: "the forecast answer has no `current` block",
+        }
     const code = Number(current.weather_code) || 0
     return {
-        place,
-        code,
-        rain: rainFromCode(code, Number(current.precipitation) || 0),
-        cloud: clamp((Number(current.cloud_cover) || 0) / 100, 0, 1),
-        temperature: measure(current.temperature_2m),
-        humidity: measure(current.relative_humidity_2m),
-        luminosity: measure(current.shortwave_radiation),
-        isStorm: code >= 95,
-        isFoggy: code === 45 || code === 48,
-        isDay: Number(current.is_day) === 1,
+        status: "ok",
+        weather: {
+            place,
+            code,
+            rain: rainFromCode(code, Number(current.precipitation) || 0),
+            cloud: clamp((Number(current.cloud_cover) || 0) / 100, 0, 1),
+            temperature: measure(current.temperature_2m as null | undefined),
+            humidity: measure(current.relative_humidity_2m as null | undefined),
+            luminosity: measure(current.shortwave_radiation as null | undefined),
+            isStorm: code >= 95,
+            isFoggy: code === 45 || code === 48,
+            isDay: Number(current.is_day) === 1,
+        },
     }
+}
+/** Tell the page (event) and the console what happened; only real faults are warnings. */
+var reportWeather = (outcome: WeatherOutcome) => {
+    if (typeof window === "undefined") return
+    window.dispatchEvent(new CustomEvent(WEATHER_EVENT, { detail: outcome }))
+    if (outcome.status === "failed" && outcome.reason !== "aborted")
+        console.warn(
+            `[Dreamlike Landscape] live weather failed (${outcome.reason}` +
+                `${outcome.httpStatus ? ` ${outcome.httpStatus}` : ""}) ` +
+                `${outcome.url ?? ""}${outcome.message ? `: ${outcome.message}` : ""}. ` +
+                "Keeping the previous reading, or the fixed ambience.",
+        )
+    else if (outcome.status === "fallback")
+        console.info(
+            `[Dreamlike Landscape] live weather unavailable (${outcome.reason}): using the fixed ambience.`,
+        )
 }
 
 import { ControlType } from "framer"
@@ -3872,6 +4011,32 @@ var titleCase = (key: string) =>
         .replace(/([a-z])([A-Z])/g, "$1 $2")
         .toLowerCase()
         .replace(/^\w/, (c: string) => c.toUpperCase())
+/** The enum values the controls offer are the readable titles; the engine keeps working with the
+ *  historical keys, so a title, a key or a legacy saved value all resolve to the same key. */
+var flatten = (text: string) => text.replace(/[\s_]+/g, "").toLowerCase()
+var canon = (value: unknown, keys: string[]): string | undefined => {
+    if (value === undefined || value === null) return undefined
+    const text = String(value)
+    if (keys.includes(text)) return text
+    if (keys.includes("custom") && flatten(text).startsWith("custom"))
+        return "custom"
+    return keys.find((key) => flatten(key) === flatten(text)) ?? text
+}
+var AMBIENCE_KEYS = [...AMBIENCES, "custom"]
+var ambienceTitle = (key: string) =>
+    key === "custom" ? "Custom tint" : titleCase(key)
+var canonical = <T extends Partial<SceneProps>>(props: T): T => {
+    const out: Record<string, unknown> = { ...props }
+    const set = (name: string, keys: string[]) => {
+        const value = canon(out[name], keys)
+        if (value !== undefined) out[name] = value
+    }
+    set("disposition", DISPOSITION_KEYS)
+    set("flow", FLOW_KINDS)
+    set("ambience", AMBIENCE_KEYS)
+    set("lighting", LIGHTS)
+    return out as T
+}
 var hsla = (color: HSLColor, alpha: number) =>
     `hsla(${color.hue}, ${color.saturation}%, ${color.lightness}%, ${alpha})`
 var toOverride = (scene: Partial<SceneProps>): Partial<Scene> => ({
@@ -3920,45 +4085,42 @@ var sceneControls: PropertyControls<SceneProps> = {
         title: "Disposition",
         description:
             "The shape of the relief: a canyon, open dunes, a swarm of spires\u2026",
-        options: DISPOSITION_KEYS,
-        optionTitles: DISPOSITION_KEYS.map(titleCase),
-        defaultValue: "CANYON",
+        options: DISPOSITION_KEYS.map(titleCase),
+        defaultValue: "Canyon",
     },
     flow: {
         type: ControlType.Enum,
         title: "Flow",
         description: "Which way the journey travels.",
-        options: FLOW_KINDS,
-        optionTitles: FLOW_KINDS.map(titleCase),
-        defaultValue: "STRAIGHT",
+        options: FLOW_KINDS.map(titleCase),
+        defaultValue: "Straight",
     },
     ambience: {
         type: ControlType.Enum,
         title: "Ambience",
         description: "The colour grade laid over the scene.",
-        options: [...AMBIENCES, "custom"],
-        optionTitles: [...AMBIENCES.map(titleCase), "Custom tint"],
-        defaultValue: "creamySun",
+        options: AMBIENCE_KEYS.map(ambienceTitle),
+        defaultValue: "Creamy sun",
     },
     tintHue: {
         ...numberControl("Tint hue", -180, 180, 1, 0, "\xB0"),
-        hidden: (props) => props.ambience !== "custom",
+        hidden: (props) => canon(props.ambience, AMBIENCE_KEYS) !== "custom",
     },
     tintBrightness: {
         ...numberControl("Tint brightness", 0, 1.5, 0.05, 1),
-        hidden: (props) => props.ambience !== "custom",
+        hidden: (props) => canon(props.ambience, AMBIENCE_KEYS) !== "custom",
     },
     tintInvert: {
         ...numberControl("Tint invert", 0, 1, 0.05, 0),
-        hidden: (props) => props.ambience !== "custom",
+        hidden: (props) => canon(props.ambience, AMBIENCE_KEYS) !== "custom",
     },
     tintSaturation: {
         ...numberControl("Tint saturation", 0, 2, 0.05, 1),
-        hidden: (props) => props.ambience !== "custom",
+        hidden: (props) => canon(props.ambience, AMBIENCE_KEYS) !== "custom",
     },
     tintGrayscale: {
         ...numberControl("Tint grayscale", 0, 100, 1, 0, "%"),
-        hidden: (props) => props.ambience !== "custom",
+        hidden: (props) => canon(props.ambience, AMBIENCE_KEYS) !== "custom",
     },
     live: {
         type: ControlType.Boolean,
@@ -3969,9 +4131,8 @@ var sceneControls: PropertyControls<SceneProps> = {
     lighting: {
         type: ControlType.Enum,
         title: "Lighting",
-        options: LIGHTS,
-        optionTitles: LIGHTS.map(titleCase),
-        defaultValue: "FLAT",
+        options: LIGHTS.map(titleCase),
+        defaultValue: "Flat",
         hidden: (props) => Boolean(props.live),
     },
     rain: numberControl("Rain", 0, 1, 0.05, 0),
@@ -4074,7 +4235,8 @@ const PARK_FOR = 4000
  * @framerSupportedLayoutWidth any-prefer-fixed
  * @framerSupportedLayoutHeight any-prefer-fixed
  */
-export default function GlitchscapeBackground(props: DreamlikeLandscapeProps) {
+export default function GlitchscapeBackground(raw: DreamlikeLandscapeProps) {
+    const props = canonical(raw)
     const { arrival: hasArrival, followCues, previewInEditor, style } = props
     const isStatic = useIsStaticRenderer() && !previewInEditor
     const host = useRef<HTMLDivElement>(null)
@@ -4087,7 +4249,7 @@ export default function GlitchscapeBackground(props: DreamlikeLandscapeProps) {
     const [arrival, setArrival] = useState(hasArrival ? 0 : 1)
     const [scroll, setScroll] = useState({ progress: 0, limit: 1 })
     const scene: DreamlikeLandscapeProps =
-        followCues && cue ? { ...props, ...cue } : props
+        followCues && cue ? canonical({ ...props, ...cue }) : props
     const glitched = scene.glitched ?? props.glitched
     const resolvedScene = useMemo(
         () =>
@@ -4317,19 +4479,23 @@ export default function GlitchscapeBackground(props: DreamlikeLandscapeProps) {
         if (isStatic || !isLive) return
         let asked = 0,
             asking = false
+        const controller = new AbortController()
         const ask2 = async () => {
             const now = Date.now()
             if (asking || now - asked < WEATHER_FLOOR) return
             asking = true
             asked = now
-            const next = await fetchLocalWeather()
-            if (next !== null) setWeather(next)
+            const next = await fetchLocalWeather(controller.signal)
             asking = false
+            if (controller.signal.aborted) return
+            reportWeather(next)
+            if (next.status === "ok") setWeather(next.weather)
         }
         ask2()
         const watch = window.setInterval(ask2, WEATHER_EVERY)
         const tick = window.setInterval(() => setClock(Date.now()), 6e4)
         return () => {
+            controller.abort()
             window.clearInterval(watch)
             window.clearInterval(tick)
         }
@@ -4507,7 +4673,7 @@ export default function GlitchscapeBackground(props: DreamlikeLandscapeProps) {
         </div>
     )
 }
-GlitchscapeBackground.displayName = "Dreamlike Landscape"
+GlitchscapeBackground.displayName = "Dreamlike Landscape Engine"
 addPropertyControls(GlitchscapeBackground, {
     ...sceneControls,
     glitched: {
@@ -4533,7 +4699,7 @@ addPropertyControls(GlitchscapeBackground, {
         type: ControlType2.Boolean,
         title: "Preview in editor",
         description:
-            "Run the live scene on the Framer canvas (heavier). Off: a light still preview.",
-        defaultValue: false,
+            "Run the live scene on the Framer canvas, so it shows up as soon as you drop it in. Turn off for a light still preview on heavy pages.",
+        defaultValue: true,
     },
 })
