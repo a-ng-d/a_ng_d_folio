@@ -47,7 +47,10 @@ content/            The actual editorial content — see "Adding content" below
 
 src/
   App.vue            root shell: menu, page transitions, glitchscape background, audio
-  main.ts             boot sequence — intro loader, then mounts the app
+  main.ts             boot sequence — mounts the app behind the `#curtain`
+                       (index.html + loader.css), then lifts it together with the
+                       scene's camera arrival once the first frame is drawn and
+                       the weather is known (or `WEATHER_PATIENCE` ran out)
   router/
     index.ts          hand-written routes for static views + one generated
                        route per published/dev-visible project
@@ -68,7 +71,7 @@ src/
     ui/                 Button, Label, SimpleExternalLink, RichExternalLink,
                         Switch, Dropdown, Navigation, ScrollingText, Audio…
     graphics/           Glitchscape.vue (p5 canvas host), Particles, Logotype,
-                        cursor.ts, loader.ts
+                        cursor.ts
   glitchscape/         the generative background engine (p5, framework-free):
                         dispositions (terrain shapes), flow (camera motion),
                         universes (palettes per scene), lighting, profiles

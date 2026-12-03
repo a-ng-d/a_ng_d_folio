@@ -94,6 +94,62 @@ const toward = (from: number, to: number, amount: number) => {
   return (from + delta + 360) % 360
 }
 
+const GAP = 0.5
+
+const gapBetween = (from: HuSaLiTy, to: HuSaLiTy) =>
+  Math.max(
+    Math.abs(((to.hue - from.hue + 540) % 360) - 180),
+    Math.abs(to.saturation - from.saturation),
+    Math.abs(to.lightness - from.lightness)
+  )
+
+const mix = (from: HuSaLiTy, to: HuSaLiTy, amount: number): HuSaLiTy => ({
+  ...to,
+  hue: toward(from.hue, to.hue, amount),
+  saturation: lerp(from.saturation, to.saturation, amount),
+  lightness: lerp(from.lightness, to.lightness, amount),
+})
+
+const colorsOf = (palette: ScenePalette): Array<HuSaLiTy> => [
+  palette.sky,
+  palette.ground,
+  palette.glow,
+  palette.mountains.near,
+  palette.mountains.far,
+  palette.clouds.near,
+  palette.clouds.far,
+  palette.stars.near,
+  palette.stars.far,
+]
+
+export const blendPalette = (
+  from: ScenePalette,
+  to: ScenePalette,
+  amount: number
+): ScenePalette => {
+  if (from === to) return to
+
+  const near = colorsOf(from),
+    far = colorsOf(to)
+
+  if (near.every((color, index) => gapBetween(color, far[index]) < GAP))
+    return to
+
+  const ramp = (band: ColorRamp, goal: ColorRamp): ColorRamp => ({
+    near: mix(band.near, goal.near, amount),
+    far: mix(band.far, goal.far, amount),
+  })
+
+  return {
+    sky: mix(from.sky, to.sky, amount),
+    ground: mix(from.ground, to.ground, amount),
+    glow: mix(from.glow, to.glow, amount),
+    mountains: ramp(from.mountains, to.mountains),
+    clouds: ramp(from.clouds, to.clouds),
+    stars: ramp(from.stars, to.stars),
+  }
+}
+
 const paint = (color: HuSaLiTy, tint: Tint, reference: number): HuSaLiTy => ({
   ...color,
   hue: toward(color.hue, tint.hue, tint.pull),

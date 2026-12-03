@@ -1,5 +1,6 @@
 <script lang="ts">
   import { defineComponent } from 'vue'
+  import type { RouteLocationNormalized } from 'vue-router'
   import { store } from '@/utilities/store'
   import type { Route } from '@/router/scenery'
   import type { SceneOverride } from '@/glitchscape/types'
@@ -71,25 +72,7 @@ import { invertTheme } from '@/router/scenery'
         immediate: true,
       },
       $route(to, from) {
-        this.view = to.meta.view
-        document.title = to.meta.title
-        this.filter = to.meta.filter
-        this.quality = to.meta.quality
-        this.sceneOverride = to.meta.scene || null
-        this.scrollProgress = 0
-        this.activeProjectPosition =
-          to.meta.view === 'WORK'
-            ? this.activeProjectPosition
-            : to.meta.view === 'PROJECT'
-            ? to.meta.position
-            : 0
-
-        this.pageTheme =
-          this.view === 'PROJECT'
-            ? 'DEFAULT'
-            : this.view === 'WORK'
-            ? this.projects[this.activeProjectPosition].meta.theme || 'DEFAULT'
-            : to.meta.theme || 'DEFAULT'
+        this.syncRoute(to)
 
         const AB: { [key: string]: () => void } = {
           'HOME > CORE': () => {
@@ -194,6 +177,27 @@ import { invertTheme } from '@/router/scenery'
       },
     },
     methods: {
+      syncRoute(to: RouteLocationNormalized) {
+        this.view = to.meta.view
+        document.title = to.meta.title
+        this.filter = to.meta.filter
+        this.quality = to.meta.quality
+        this.sceneOverride = to.meta.scene || null
+        this.scrollProgress = 0
+        this.activeProjectPosition =
+          to.meta.view === 'WORK'
+            ? this.activeProjectPosition
+            : to.meta.view === 'PROJECT'
+            ? to.meta.position ?? 0
+            : 0
+
+        this.pageTheme =
+          this.view === 'PROJECT'
+            ? 'DEFAULT'
+            : this.view === 'WORK'
+            ? this.projects[this.activeProjectPosition].meta.theme || 'DEFAULT'
+            : to.meta.theme || 'DEFAULT'
+      },
       getScrollParams(e: Event) {
         if (timeout) window.cancelAnimationFrame(timeout)
 
@@ -235,6 +239,9 @@ import { invertTheme } from '@/router/scenery'
       },
     },
     created: function () {
+      // The router is ready before the app mounts: the background starts on
+      // the scenery of the landing page instead of morphing into it.
+      this.syncRoute(this.$route)
       window.addEventListener('resize', this.getScreenContext)
       this.getScreenContext()
       this.store.isSoundOn = this.store.device !== 'MOBILE'
@@ -245,7 +252,10 @@ import { invertTheme } from '@/router/scenery'
 <template>
   <!--Awards-->
   <Transition name="pull-left" style="--delay: var(--duration-turtoise)" appear>
-    <Awards v-if="store.device === 'DESKTOP'" :ui="isUIHere" />
+    <Awards
+      v-if="store.isSceneRevealed && store.device === 'DESKTOP'"
+      :ui="isUIHere"
+    />
   </Transition>
 
   <!--Transition-->
@@ -264,6 +274,7 @@ import { invertTheme } from '@/router/scenery'
     appear
   >
     <MainMenu
+      v-if="store.isSceneRevealed"
       :scrollProgress="scrollProgress"
       :view="view"
       :projects="projects"
@@ -276,7 +287,11 @@ import { invertTheme } from '@/router/scenery'
   </Transition>
 
   <!--View-->
-  <RouterView @scroll.passive="getScrollParams" v-slot="{ Component, route }">
+  <RouterView
+    v-if="store.isSceneRevealed"
+    @scroll.passive="getScrollParams"
+    v-slot="{ Component, route }"
+  >
     <Transition
       :name="transition"
       :mode="isHardTransited ? 'out-in' : 'default'"
@@ -328,6 +343,7 @@ import { invertTheme } from '@/router/scenery'
     :volume="0.15"
   />
   <Audio
+    v-if="store.isSceneRevealed"
     src="/sounds/entrance.mp3"
     autoplay
     :muted="isMuted"

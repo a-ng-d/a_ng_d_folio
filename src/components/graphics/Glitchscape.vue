@@ -21,10 +21,14 @@
     tintPalette,
   } from '@/glitchscape/ambience'
   import { resolveFlow } from '@/glitchscape/flow'
-import { lerp } from '@/utilities/operations'
+  import { lerp } from '@/utilities/operations'
   import { filters } from '@/utilities/colors'
   import type { LocalWeather } from '@/utilities/weather'
-  import { fetchLocalWeather, luminosityIndex } from '@/utilities/weather'
+  import {
+    fetchLocalWeather,
+    luminosityIndex,
+    recallWeather,
+  } from '@/utilities/weather'
 
   const MAX_BRIGHTNESS = 1.1
 
@@ -36,17 +40,17 @@ import { lerp } from '@/utilities/operations'
 
   const WEATHER_EVERY = 900000
 
-const INTRO_RELIEF = 0.28
+  const INTRO_RELIEF = 0.28
 
-const INTRO_FOV = 0.68
+  const INTRO_FOV = 0.68
 
-const INTRO_SPEED = 2.2
+  const INTRO_SPEED = 2.2
 
-const INTRO_ALTITUDE = 0.45
+  const INTRO_ALTITUDE = 0.45
 
-const ARRIVAL_DURATION = 5000
+  const ARRIVAL_DURATION = 5000
 
-const ARRIVAL_STEP = 100
+  const ARRIVAL_STEP = 100
 
   export default defineComponent({
     name: 'Glitchscape',
@@ -79,12 +83,15 @@ const ARRIVAL_STEP = 100
       },
     },
     data: function () {
+      const recalled = recallWeather(),
+        reading = recalled !== null ? recalled.reading : null
+
       return {
         store,
         controller: null as GlitchscapeController | null,
-        weather: null as LocalWeather | null,
+        weather: reading as LocalWeather | null,
         isAsking: false as boolean,
-        asked: 0 as number,
+        asked: (recalled !== null ? recalled.at : 0) as number,
         watch: 0 as number,
         tick: 0 as number,
         clock: Date.now() as number,
@@ -328,6 +335,7 @@ const ARRIVAL_STEP = 100
         scene: this.stagedScene,
         quality: (this.quality === 'LOW' ? 'LOW' : 'HIGH') as QualityKind,
         device: this.store.device,
+        onReady: () => (this.store.isSceneReady = true),
       })
 
       this.askWeather()

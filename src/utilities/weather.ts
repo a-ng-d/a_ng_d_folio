@@ -2,7 +2,9 @@ import { clamp } from '@/utilities/operations'
 
 const GEOCODING = 'https://geocoding-api.open-meteo.com/v1/search',
   FORECAST = 'https://api.open-meteo.com/v1/forecast',
-  TIMEOUT = 6000
+  TIMEOUT = 6000,
+  MEMORY_KEY = 'a_ng_d.weather',
+  MEMORY_SPAN = 3600000
 
 export const FULL_SUN = 1000
 
@@ -71,7 +73,7 @@ export const rainFromCode = (code: number, millimetres: number): number => {
   return 0
 }
 
-export const fetchLocalWeather = async (): Promise<LocalWeather | null> => {
+const request = async (): Promise<LocalWeather | null> => {
   const place = placeFromTimeZone()
   if (place === null) return null
 
@@ -104,3 +106,62 @@ export const fetchLocalWeather = async (): Promise<LocalWeather | null> => {
     isDay: Number(current.is_day) === 1,
   }
 }
+
+export interface RecalledWeather {
+  reading: LocalWeather
+  at: number
+}
+
+const memorize = (reading: LocalWeather) => {
+  try {
+    localStorage.setItem(
+      MEMORY_KEY,
+      JSON.stringify({ reading, at: Date.now() })
+    )
+  } catch (error) {
+    // Storage unavailable (private mode, quota): the next visit starts cold.
+  }
+}
+
+export const recallWeather = (): RecalledWeather | null => {
+  try {
+    const kept = JSON.parse(localStorage.getItem(MEMORY_KEY) || 'null')
+
+    if (
+      kept === null ||
+      typeof kept.at !== 'number' ||
+      Date.now() - kept.at > MEMORY_SPAN ||
+      kept.at > Date.now() ||
+      kept.reading === null ||
+      typeof kept.reading !== 'object' ||
+      typeof kept.reading.cloud !== 'number'
+    )
+      return null
+
+    return kept as RecalledWeather
+  } catch (error) {
+    return null
+  }
+}
+
+let pending: Promise<LocalWeather | null> | null = null
+
+export const fetchLocalWeather = (): Promise<LocalWeather | null> => {
+  if (pending === null)
+    pending = request().then((reading) => {
+      pending = null
+      if (reading !== null) memorize(reading)
+
+      return reading
+    })
+
+  return pending
+}
+
+export const settleWeather = (patience: number): Promise<void> =>
+  recallWeather() !== null
+    ? Promise.resolve()
+    : Promise.race([
+        fetchLocalWeather(),
+        new Promise((resolve) => setTimeout(resolve, patience)),
+      ]).then(() => undefined)

@@ -15,7 +15,7 @@ import { Pov } from '@/glitchscape/entities/Pov'
 import { Rainfall } from '@/glitchscape/entities/Rainfall'
 import { resolveFlow } from '@/glitchscape/flow'
 import { applyLighting } from '@/glitchscape/lighting'
-import { resolveLighting } from '@/glitchscape/ambience'
+import { blendPalette, resolveLighting } from '@/glitchscape/ambience'
 import {
   clamp,
   lerp,
@@ -68,6 +68,7 @@ export interface GlitchscapeOptions {
   scene: SceneConfig
   quality: QualityKind
   device: string
+  onReady?: () => void
 }
 
 const computeBounds = (): Bounds => {
@@ -126,6 +127,7 @@ export const createGlitchscape = (
     resizing = 0,
     measured = { width: bounds.width, height: bounds.height },
     isReady = false,
+    hasDrawn = false,
     target: SceneConfig = options.scene,
     targetFlow: FlowField = resolveFlow(
       options.scene.flow,
@@ -196,8 +198,9 @@ export const createGlitchscape = (
     live.lighting = target.lighting
     live.ambience = target.ambience
     live.endless = target.endless
-    live.palette = target.palette
     live.filter = target.filter
+
+    live.palette = blendPalette(live.palette, target.palette, SETTLE)
 
     live.speed = near(live.speed, target.speed)
     live.curvature = near(live.curvature, target.curvature)
@@ -542,6 +545,11 @@ export const createGlitchscape = (
       }
 
       rainfall?.move(stage)
+
+      if (!hasDrawn) {
+        hasDrawn = true
+        options.onReady?.()
+      }
     }
 
     sk.mouseMoved = () => pov.push()
